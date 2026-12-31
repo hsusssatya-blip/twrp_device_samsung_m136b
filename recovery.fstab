@@ -1,0 +1,45 @@
+# Android recovery.fstab for Samsung Galaxy M13 5G (SM-M136B / a13x / MT6833)
+# Verified against stock M136BXXSFDZE4 recovery.fstab, fstab.mt6833, and A13X_EUR_OPEN.pit.
+# Stock kernel has `# CONFIG_EROFS_FS is not set` — all logical partitions are ext4.
+#
+# <src>                                         <mnt_point>           <type>  <mnt_flags and options>                                                                                                   <fs_mgr_flags>
+
+# Logical dynamic partitions inside super (6,777,995,264 B)
+system                                          /system               ext4    ro,barrier=1,discard                                                                                                      wait,logical,first_stage_mount
+system_ext                                      /system_ext           ext4    ro,barrier=1,discard                                                                                                      wait,logical,first_stage_mount
+vendor                                          /vendor               ext4    ro,barrier=1,discard                                                                                                      wait,logical,first_stage_mount
+product                                         /product              ext4    ro,barrier=1,discard                                                                                                      wait,logical,first_stage_mount
+odm                                             /odm                  ext4    ro,barrier=1,discard                                                                                                      wait,logical,first_stage_mount
+
+# Core writable partitions
+/dev/block/by-name/metadata                     /metadata             ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic,sync                             wait,check,formattable,first_stage_mount
+/dev/block/by-name/userdata                     /data                 f2fs    noatime,nosuid,nodev,discard,usrquota,grpquota,fsync_mode=nobarrier,reserve_root=32768,resgid=5678,inlinecrypt            wait,check,quota,reservedsize=128M,latemount,checkpoint=fs,length=-16384,fscompress
+/dev/block/by-name/cache                        /cache                ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check,formattable
+
+# Samsung CSC / carrier / EFS partitions (verified in A13X_EUR_OPEN.pit)
+/dev/block/by-name/sec_efs                      /efs                  ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check
+/dev/block/by-name/efs                          /mnt/vendor/efs       ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check
+/dev/block/by-name/prism                        /prism                ext4    ro,barrier=1                                                                                                              nofail
+/dev/block/by-name/optics                       /optics               ext4    ro,barrier=1                                                                                                              nofail
+/dev/block/by-name/omr                          /omr                  ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  nofail
+
+# MediaTek vendor calibration / ODE partitions (verified in A13X_EUR_OPEN.pit)
+/dev/block/by-name/protect1                     /mnt/vendor/protect_f ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check
+/dev/block/by-name/protect2                     /mnt/vendor/protect_s ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check
+/dev/block/by-name/nvdata                       /mnt/vendor/nvdata    ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check
+/dev/block/by-name/nvcfg                        /mnt/vendor/nvcfg     ext4    noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                                  wait,check
+/dev/block/by-name/keydata                      /keydata              ext4    defaults                                                                                                                  nofail
+/dev/block/by-name/keyrefuge                    /keyrefuge            f2fs    defaults                                                                                                                  nofail
+
+# Raw boot / recovery / AVB / misc partitions (verified in A13X_EUR_OPEN.pit)
+/dev/block/by-name/boot                         /boot                 emmc    defaults                                                                                                                  defaults
+/dev/block/by-name/recovery                     /recovery             emmc    defaults                                                                                                                  defaults
+/dev/block/by-name/dtbo                         /dtbo                 emmc    defaults                                                                                                                  defaults
+/dev/block/by-name/vbmeta                       /vbmeta               emmc    defaults                                                                                                                  defaults
+/dev/block/by-name/vbmeta_system                /vbmeta_system        emmc    defaults                                                                                                                  defaults
+/dev/block/by-name/vbmeta_vendor                /vbmeta_vendor        emmc    defaults                                                                                                                  defaults
+/dev/block/by-name/misc                         /misc                 emmc    defaults                                                                                                                  defaults
+
+# Removable storage (matches stock recovery.fstab & fstab.mt6833)
+/devices/platform/externdevice*                 auto                  auto    defaults                                                                                                                  voldmanaged=sdcard:auto
+/devices/platform/mt_usb*                       auto                  vfat    defaults                                                                                                                  voldmanaged=usb:auto

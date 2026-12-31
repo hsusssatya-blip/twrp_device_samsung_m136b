@@ -1,0 +1,83 @@
+# TWRP twrp.flags for Samsung Galaxy M13 5G (SM-M136B / a13x / MT6833)
+# Verified line-by-line against A13X_EUR_OPEN.pit (55 entries) & stock M136BXXSFDZE4.
+# Clean ASCII only (zero NBSP), zero duplicates, zero non-existent a14xm partitions,
+# zero erofs entries (stock kernel has `# CONFIG_EROFS_FS is not set`).
+#
+# NOTE on /data FBEv2 encryption:
+# Stock fstab.mt6833 uses:
+#   fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,
+#   keydirectory=/metadata/vold/metadata_encryption,fsverity,fscompress
+# Initial bring-up does NOT include working FBEv2 decryption HAL blobs.
+# To access /data in TWRP, perform Format Data (yes) and flash Samsung Multidisabler
+# to prevent One UI from re-encrypting /data or restoring stock recovery.
+
+# Logical dynamic partitions (super = 6,777,995,264 B)
+/system                ext4    system                             flags=display="System";logical;backup=0
+/system_ext            ext4    system_ext                         flags=display="System Ext";logical;backup=0
+/vendor                ext4    vendor                             flags=display="Vendor";logical;backup=0
+/product               ext4    product                            flags=display="Product";logical;backup=0
+/odm                   ext4    odm                                flags=display="ODM";logical;backup=0
+
+# Flashable logical partition image targets
+/system_image          emmc    /dev/block/mapper/system           flags=display="System Image";backup=1;flashimg=1
+/system_ext_image      emmc    /dev/block/mapper/system_ext       flags=display="System Ext Image";backup=1;flashimg=1
+/vendor_image          emmc    /dev/block/mapper/vendor           flags=display="Vendor Image";backup=1;flashimg=1
+/product_image         emmc    /dev/block/mapper/product          flags=display="Product Image";backup=1;flashimg=1
+/odm_image             emmc    /dev/block/mapper/odm              flags=display="ODM Image";backup=1;flashimg=1
+/super                 emmc    /dev/block/by-name/super           flags=display="Super";backup=1;flashimg=1
+
+# Core filesystems
+/metadata              ext4    /dev/block/by-name/metadata        flags=display="Metadata";backup=1;wipeingui
+/data                  f2fs    /dev/block/by-name/userdata        flags=display="Data";length=-16384;wipeingui
+/cache                 ext4    /dev/block/by-name/cache           flags=display="Cache";backup=1;wipeingui
+
+# Boot, recovery, DTBO, AVB
+/boot                  emmc    /dev/block/by-name/boot            flags=display="Boot";backup=1;flashimg=1
+/recovery              emmc    /dev/block/by-name/recovery        flags=display="Recovery";backup=1;flashimg=1
+/dtbo                  emmc    /dev/block/by-name/dtbo            flags=display="DTBO";backup=1;flashimg=1
+/vbmeta                emmc    /dev/block/by-name/vbmeta          flags=display="VBMeta";backup=1;flashimg=1
+/vbmeta_system         emmc    /dev/block/by-name/vbmeta_system   flags=display="VBMeta System";backup=1;flashimg=1
+/vbmeta_vendor         emmc    /dev/block/by-name/vbmeta_vendor   flags=display="VBMeta Vendor";backup=1;flashimg=1
+
+# Samsung EFS, CSC & ODE partitions (all verified present in A13X_EUR_OPEN.pit)
+/efs                   ext4    /dev/block/by-name/sec_efs         flags=display="EFS (sec_efs)";backup=1
+/vendor_efs            ext4    /dev/block/by-name/efs             flags=display="EFS (vendor)";backup=1
+/prism                 ext4    /dev/block/by-name/prism           flags=display="Prism";backup=1;mounttodecrypt
+/optics                ext4    /dev/block/by-name/optics          flags=display="Optics";backup=1;mounttodecrypt
+/omr                   ext4    /dev/block/by-name/omr             flags=display="OMR";backup=1
+/keydata               ext4    /dev/block/by-name/keydata         flags=display="Keydata";backup=0
+/keyrefuge             f2fs    /dev/block/by-name/keyrefuge       flags=display="Keyrefuge";backup=0
+
+# MediaTek radio / calibration / firmware partitions (all verified in A13X_EUR_OPEN.pit)
+/nvdata                ext4    /dev/block/by-name/nvdata          flags=display="NVData";backup=1
+/nvcfg                 ext4    /dev/block/by-name/nvcfg           flags=display="NVCfg";backup=1
+/protect_f             ext4    /dev/block/by-name/protect1        flags=display="Protect1";backup=1
+/protect_s             ext4    /dev/block/by-name/protect2        flags=display="Protect2";backup=1
+/nvram                 emmc    /dev/block/by-name/nvram           flags=display="NVRAM";backup=1
+/proinfo               emmc    /dev/block/by-name/proinfo         flags=display="Proinfo";backup=1
+/md1img                emmc    /dev/block/by-name/md1img          flags=display="Modem (md1img)";backup=1;flashimg=1
+/bootloader            emmc    /dev/block/by-name/lk              flags=display="Bootloader (lk)";backup=1
+/spmfw                 emmc    /dev/block/by-name/spmfw           flags=display="SPMFW";backup=1
+/scp1                  emmc    /dev/block/by-name/scp1            flags=display="SCP1";backup=1
+/sspm_1                emmc    /dev/block/by-name/sspm_1          flags=display="SSPM1";backup=1
+/tee1                  emmc    /dev/block/by-name/tee1            flags=display="TEE1";backup=1
+/tzar                  emmc    /dev/block/by-name/tzar            flags=display="TZAR";backup=1
+/gz1                   emmc    /dev/block/by-name/gz1             flags=display="GZ1";backup=1
+/dpm_1                 emmc    /dev/block/by-name/dpm_1           flags=display="DPM1";backup=1
+/mcupm_1               emmc    /dev/block/by-name/mcupm_1         flags=display="MCUPM1";backup=1
+/pi_img                emmc    /dev/block/by-name/pi_img          flags=display="PI Img";backup=1
+/uh                    emmc    /dev/block/by-name/uh              flags=display="UH";backup=1
+/param                 emmc    /dev/block/by-name/param           flags=display="Param";backup=1
+/up_param              emmc    /dev/block/by-name/up_param        flags=display="Up Param";backup=1
+/boot_para             emmc    /dev/block/by-name/boot_para       flags=display="Boot Para";backup=0
+/para                  emmc    /dev/block/by-name/para            flags=display="Para";backup=0
+/misc                  emmc    /dev/block/by-name/misc            flags=display="Misc";backup=0
+/expdb                 emmc    /dev/block/by-name/expdb           flags=display="ExpDB";backup=0
+/seccfg                emmc    /dev/block/by-name/seccfg          flags=display="SecCfg";backup=0
+/persistent            emmc    /dev/block/by-name/frp             flags=display="FRP";backup=0
+
+# Removable storage
+# Stock recovery.fstab specifies /dev/block/mmcblk1p1 for microSD.
+# Verify actual USB-OTG block node via `adb shell ls -la /dev/block` on real hardware
+# before enabling a wipeable /usb-otg entry (never blindly target /dev/block/sda on UFS!).
+/external_sd           auto    /dev/block/mmcblk1p1  /dev/block/mmcblk1  flags=display="MicroSD";storage;wipeingui;removable

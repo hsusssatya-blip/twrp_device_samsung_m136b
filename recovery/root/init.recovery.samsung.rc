@@ -1,0 +1,18 @@
+# init.recovery.samsung.rc for SM-M136B (a13x / MT6833)
+# Fixes bugs found in ported twrp-m136b-ported.tar:
+#  - removed missing-`$` typo `wait /dev/block/platform/soc/{ro.boot.bootdevice}`
+#  - removed stray top-level `export ANDROID_ROOT /system_root`
+#  - removed hardcoded fake `ro.boot.vbmeta.avb_version 1.2` / `ro.boot.avb_version 1.2`
+
+on init
+    # Match stock init.recovery.samsung.rc: replace /efs symlink with mount dirs
+    rm /efs
+    mkdir /efs 0755 root root
+    mkdir /sec_efs 0755 root root
+
+    # Cut charging throttling path per stock init.recovery.samsung.rc
+    write /sys/class/power_supply/battery/siop_level 0
+
+on boot
+    # Guarantee backlight is powered on (path & max=255 verified in stock dtb)
+    write /sys/class/leds/lcd-backlight/brightness 150

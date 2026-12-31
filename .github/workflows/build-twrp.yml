@@ -1,0 +1,227 @@
+name: Build TWRP for SM-M136B (a13x / MT6833)
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_event_logging:
+        description: "Enable TWRP_EVENT_LOGGING for bring-up input diagnostics"
+        required: false
+        default: true
+        type: boolean
+      apply_stock_header_patch:
+        description: "Align boot header & AVB0 hash footer to stock M136BXXSFDZE4"
+        required: false
+        default: true
+        type: boolean
+      append_seandroidenforce:
+        description: "Append 16-byte SEANDROIDENFORCE marker before AVB0 hash footer"
+        required: false
+        default: true
+        type: boolean
+      pixel_format:
+        description: "TARGET_RECOVERY_PIXEL_FORMAT (toggle during display debug)"
+        required: false
+        default: "RGBX_8888"
+        type: choice
+        options:
+          - RGBX_8888
+          - ABGR_8888
+          - BGRA_8888
+          - RGBA_8888
+
+permissions:
+  contents: write
+
+concurrency:
+  group: twrp-m136b-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Compile, Verify & Package TWRP (.tar / .tar.md5)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout device tree repository
+        uses: actions/checkout@v4
+        with:
+          path: device_repo
+
+      - name: Harden runner disk space & allocate 16 GB swap
+        run: |
+          echo "=== Disk before cleanup ==="
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /usr/share/swift \
+            /usr/share/miniconda \
+            /opt/az \
+            /var/lib/docker || true
+          docker system prune -af --volumes 2>/dev/null || true
+          sudo apt-get clean || true
+
+          echo "=== Disk after cleanup ==="
+          df -h
+
+          echo "=== Configuring 16 GB swap ==="
+          sudo swapoff -a 2>/dev/null || true
+          sudo rm -f /swapfile
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
+      - name: Install AOSP / TWRP build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf \
+            imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev \
+            liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
+            python-is-python3 python3 rsync schedtool squashfs-tools \
+            unzip xsltproc xxd zip zlib1g-dev zstd binutils file
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Shallow-sync minimal-manifest-twrp (twrp-12.1)
+        run: |
+          mkdir -p /tmp/bin "$GITHUB_WORKSPACE/twrp"
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o /tmp/bin/repo
+          chmod +x /tmp/bin/repo
+          export PATH="/tmp/bin:$PATH"
+
+          cd "$GITHUB_WORKSPACE/twrp"
+          repo init --depth=1 \
+            -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
+            -b twrp-12.1 \
+            --no-clone-bundle
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc)"
+          df -h
+
+      - name: Install device/samsung/m136b & apply workflow toggles
+        run: |
+          DEST="$GITHUB_WORKSPACE/twrp/device/samsung/m136b"
+          mkdir -p "$DEST"
+          cp -a "$GITHUB_WORKSPACE/device_repo/." "$DEST/"
+          rm -rf "$DEST/.git" "$DEST/.github"
+
+          # Normalize LF line endings for scripts & init rc files
+          find "$DEST/scripts" "$DEST/recovery" -type f -exec sed -i 's/\r$//' {} +
+          chmod +x "$DEST/scripts/"*.sh
+
+          # Apply workflow_dispatch debug toggles cleanly
+          if [[ "${{ inputs.enable_event_logging }}" == "true" ]]; then
+            sed -i 's/^TWRP_EVENT_LOGGING :=.*/TWRP_EVENT_LOGGING := true/' "$DEST/BoardConfig.mk"
+          else
+            sed -i 's/^TWRP_EVENT_LOGGING :=.*/TWRP_EVENT_LOGGING := false/' "$DEST/BoardConfig.mk"
+          fi
+
+          PIX="${{ inputs.pixel_format }}"
+          sed -i "s/^TARGET_RECOVERY_PIXEL_FORMAT :=.*/TARGET_RECOVERY_PIXEL_FORMAT := \"${PIX}\"/" "$DEST/BoardConfig.mk"
+          sed -i "s/^ro.minui.pixel_format=.*/ro.minui.pixel_format=${PIX}/" "$DEST/system.prop"
+
+          echo "=== Active TWRP graphics/logging flags ==="
+          grep -E '(TARGET_RECOVERY_PIXEL_FORMAT|TWRP_EVENT_LOGGING|TW_BRIGHTNESS_PATH|TW_MAX_BRIGHTNESS|TW_NO_SCREEN_BLANK|BOARD_AVB_RECOVERY)' "$DEST/BoardConfig.mk"
+
+      - name: Compile TWRP recoveryimage
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out_release"
+          cd "$GITHUB_WORKSPACE/twrp"
+          set -o pipefail
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export USE_CCACHE=0
+          bash -c '
+            set -e
+            set -o pipefail
+            source build/envsetup.sh
+            lunch twrp_m136b-eng
+            mka recoveryimage
+          ' 2>&1 | tee "$GITHUB_WORKSPACE/out_release/build.log"
+          df -h
+
+      - name: Run automated verification & USTAR/MD5 packaging gate
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/device_repo/scripts/verify_and_package.sh"
+          "$GITHUB_WORKSPACE/device_repo/scripts/verify_and_package.sh" \
+            "$GITHUB_WORKSPACE/twrp" \
+            "$GITHUB_WORKSPACE/twrp/out/target/product/m136b/recovery.img" \
+            "$GITHUB_WORKSPACE/out_release" \
+            "${{ github.run_number }}" \
+            "${{ inputs.apply_stock_header_patch }}" \
+            "${{ inputs.append_seandroidenforce }}"
+
+      - name: Upload GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: twrp-m136b-build-${{ github.run_number }}
+          path: |
+            out_release/twrp-m136b-${{ github.run_number }}.tar
+            out_release/twrp-m136b-${{ github.run_number }}.tar.md5
+            out_release/recovery.img
+            out_release/SHA256SUMS.txt
+            out_release/verification-report.txt
+            out_release/build.log
+          retention-days: 30
+
+      - name: Build release notes
+        id: notes
+        run: |
+          IMG_SZ="$(stat -c%s "$GITHUB_WORKSPACE/out_release/recovery.img")"
+          TAR_SZ="$(stat -c%s "$GITHUB_WORKSPACE/out_release/twrp-m136b-${{ github.run_number }}.tar")"
+          MD5_SZ="$(stat -c%s "$GITHUB_WORKSPACE/out_release/twrp-m136b-${{ github.run_number }}.tar.md5")"
+          SHA_SUMS="$(cat "$GITHUB_WORKSPACE/out_release/SHA256SUMS.txt")"
+          cat <<EOF > "$GITHUB_WORKSPACE/release_body.md"
+          ## SM-M136B (`a13x` / MT6833) TWRP 12.1 — Build #${{ github.run_number }}
+
+          **Stock baseline:** \`M136BXXSFDZE4\` (Bootloader Binary \`F\`, Android 12 GRF \`SP1A.210812.016\`, Patch \`2026-05-05\`)
+          **Pixel format:** \`${{ inputs.pixel_format }}\` | **Event logging:** \`${{ inputs.enable_event_logging }}\` | **Header patch:** \`${{ inputs.apply_stock_header_patch }}\` | **SEANDROIDENFORCE:** \`${{ inputs.append_seandroidenforce }}\`
+
+          ### Sizes
+          - \`recovery.img\`: \`${IMG_SZ}\` bytes (ceiling: \`41943040\` bytes / 40 MiB)
+          - \`twrp-m136b-${{ github.run_number }}.tar\`: \`${TAR_SZ}\` bytes (strict POSIX USTAR, root \`recovery.img\`)
+          - \`twrp-m136b-${{ github.run_number }}.tar.md5\`: \`${MD5_SZ}\` bytes (embedded MD5 footer verified)
+
+          ### Automated CI Checks (Passed)
+          - [x] \`mka recoveryimage\` compilation succeeded
+          - [x] \`ANDROID!\` magic & hard 40 MiB ceiling guard passed
+          - [x] Boot image header v2, offsets, OS version (\`12.0.0\`), patch level (\`2026-05\`), board (\`SRPUH17A015\`), cmdline, kernel/DTB/recovery_dtbo SHA256 matched stock
+          - [x] AVB0 hash footer applied (\`SHA256_RSA4096\`, \`rollback_index=0\`)
+          - [x] Ramdisk configs checked (zero UTF-8 NBSP, zero active \`erofs\`) & ELF \`DT_NEEDED\` audit run
+          - [x] Strict POSIX USTAR header (\`b"ustar\\x00"\` / \`b"00"\`) and \`.tar.md5\` payload checksum verified
+
+          ### NOT Yet Hardware-Verified (Requires Real-Device Testing)
+          - [ ] Odin & Brokkr flash acceptance on your \`SM-M136B\` (ensure \`OEM LOCK: OFF (U)\`, \`FRP LOCK: OFF\`, clean \`KG STATUS\`, **Auto-Reboot UNCHECKED**, TWRP in \`AP\`, stock-derived patched \`vbmeta.tar\` in \`USERDATA\` on first flash)
+          - [ ] Boot past unlocked-bootloader warning screen into TWRP GUI
+          - [ ] Screen colors/resolution/brightness & touch across screen sleep/wake
+          - [ ] ADB, MTP, USB OTG, logical \`super\` partitions, \`/data\` (Format Data + Multidisabler), backup/restore, sideload
+
+          ### SHA256SUMS
+          \`\`\`
+          ${SHA_SUMS}
+          \`\`\`
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: twrp-m136b-b${{ github.run_number }}
+          name: TWRP SM-M136B (M136BXXSFDZE4) Build #${{ github.run_number }}
+          body_path: release_body.md
+          prerelease: true
+          files: |
+            out_release/twrp-m136b-${{ github.run_number }}.tar
+            out_release/twrp-m136b-${{ github.run_number }}.tar.md5
+            out_release/recovery.img
+            out_release/SHA256SUMS.txt
+            out_release/verification-report.txt

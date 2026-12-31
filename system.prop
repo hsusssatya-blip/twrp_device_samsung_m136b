@@ -1,0 +1,26 @@
+#
+# System properties for TWRP bring-up on SM-M136B (a13x / MT6833)
+# Derived from stock M136BXXSFDZE4 prop.default
+#
+
+ro.adb.secure=0
+ro.debuggable=1
+ro.secure=0
+persist.sys.usb.config=mtp,adb
+sys.usb.configfs=1
+sys.usb.controller=musb-hdrc
+sys.usb.ffs.aio_compat=1
+
+# Platform / Hardware
+ro.board.platform=mt6833
+ro.hardware.chipname=MT6833
+ro.vendor.mediatek.platform=MT6833
+ro.vendor.mtk_f2fs_enable=1
+ro.boot.dynamic_partitions=true
+ro.sf.lcd_density=300
+ro.minui.pixel_format=RGBX_8888
+
+# Keep crypto honest during initial bring-up (FBEv2 + metadata_encryption;
+# decryption is NOT claimed working yet — use Format Data + Multidisabler)
+ro.crypto.volume.filenames_mode=aes-256-cts
+ro.crypto.metadata_init_delete_all_keys.enabled=false
