@@ -146,7 +146,7 @@ import sys, re
 
 hdr_text = open(sys.argv[1]).read()
 expected = {
-    "header version": sys.argv[2],
+    "boot image header version": sys.argv[2],
     "page size": sys.argv[3],
     "kernel load address": sys.argv[4].lower(),
     "ramdisk load address": sys.argv[5].lower(),
@@ -161,11 +161,15 @@ failed = False
 for k, exp in expected.items():
     m = re.search(rf"^{re.escape(k)}:\s*(.*)$", hdr_text, re.M)
     if not m:
-        print(f"WARN: key '{k}' not found in unpack_bootimg output")
+        print(f"FAIL: key '{k}' not found in unpack_bootimg output")
+        failed = True
         continue
     val = m.group(1).strip()
-    val_cmp = val.lower() if exp.startswith("0x") else val
-    if val_cmp != exp:
+    if exp.startswith("0x"):
+        ok = int(val, 16) == int(exp, 16)
+    else:
+        ok = val == exp
+    if not ok:
         print(f"FAIL: header mismatch '{k}': got='{val}' expected='{exp}'")
         failed = True
     else:
