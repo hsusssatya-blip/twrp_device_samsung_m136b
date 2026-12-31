@@ -344,10 +344,15 @@ full_md5 = open(md5_path, "rb").read()
 if not full_md5.endswith(b"\n"):
     print("FAIL: .tar.md5 does not end with newline")
     sys.exit(1)
-nl = full_md5.rfind(b"\n", 0, len(full_md5) - 1)
-payload = full_md5[:nl + 1]
-footer = full_md5[nl + 1:].decode("ascii")
-parts = footer.strip("\r\n").split("  ")
+# Note: POSIX tar payload ends with 0x00 padding blocks (no trailing '\n'),
+# so slice by exact MD5 footer byte length: "<32-hex>  <filename>\n".
+footer_len = 32 + 2 + len(expected_name) + 1
+if len(full_md5) <= footer_len:
+    print(f"FAIL: .tar.md5 too small ({len(full_md5)} bytes)")
+    sys.exit(1)
+payload = full_md5[:-footer_len]
+footer = full_md5[-footer_len:].decode("ascii")
+parts = footer.rstrip("\n").split("  ")
 if len(parts) != 2:
     print(f"FAIL: unexpected .tar.md5 footer format: {footer!r}")
     sys.exit(1)
